@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Dune — AI чат</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ============ RESET & BASE ============ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;overscroll-behavior:none;}
+body{
+  font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;
+  color:var(--text-primary);
+  background:var(--bg-primary);
+  overflow:hidden;
+  transition:background .5s ease,color .5s ease;
+  -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;}
+textarea{font-family:inherit;}
+::selection{background:var(--accent);color:#fff;}
+
+/* ============ THEME TOKENS (defaults = dark + Cyber preset) ============ */
+:root{
+  --bg-primary:#070b0d;
+  --bg-surface:#0e1518;
+  --bg-elevated:#131c20;
+  --text-primary:#eef4f3;
+  --text-secondary:#8ba3a0;
+  --border-color:rgba(255,255,255,0.08);
+  --accent:#a855f7;
+  --accent-2:#00c2ff;
+  --glow-color:#a855f7;
+  --glow-strength:1;
+  --grad-1:#a855f7;
+  --grad-2:#6366f1;
+  --bubble-user:#241a3d;
+  --bubble-ai:var(--bg-elevated);
+  --radius-lg:22px;
+  --radius-md:16px;
+  --radius-sm:10px;
+}
+body.light{
+  --bg-primary:#f6f3ee;
+  --bg-surface:#ffffff;
+  --bg-elevated:#ffffff;
+  --text-primary:#1a1d1c;
+  --text-secondary:#6b716f;
+  --border-color:rgba(0,0,0,0.08);
+  --bubble-user:#e8f7ef;
+  --bubble-ai:#ffffff;
+}
+body.no-glow{--glow-strength:0;}
+
+/* ============ APP GRADIENT BACKDROP ============ */
+.app-bg{
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  opacity:0;transition:opacity .6s ease;
+}
+.app-bg.on{opacity:1;}
+.app-bg::before,.app-bg::after{
+  content:'';position:absolute;border-radius:50%;
+  filter:blur(90px);opacity:.35;transition:background .6s ease;
+}
+.app-bg::before{
+  width:60vw;height:60vw;top:-20vw;right:-15vw;
+  background:var(--grad-1);
+}
+.app-bg::after{
+  width:50vw;height:50vw;bottom:-15vw;left:-15vw;
+  background:var(--grad-2);
+}
+body.light .app-bg::before,body.light .app-bg::after{opacity:.25;}
+
+/* ============ LAYOUT ============ */
+.shell{
+  position:relative;z-index:1;
+  height:100dvh;display:flex;flex-direction:column;
+  max-width:920px;margin:0 auto;
+}
+header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 16px;padding-top:max(14px,env(safe-area-inset-top));
+  border-bottom:1px solid var(--border-color);
+  background:color-mix(in srgb, var(--bg-primary) 80%, transparent);
+  backdrop-filter:blur(14px);
+  flex-shrink:0;
+}
+.brand{display:flex;align-items:center;gap:10px;}
+.brand-mark{
+  width:34px;height:34px;border-radius:10px;
+  background:linear-gradient(135deg,var(--grad-1),var(--grad-2));
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+  box-shadow:0 0 calc(18px * var(--glow-strength)) color-mix(in srgb, var(--glow-color) 70%, transparent);
+}
+.brand-mark svg{width:18px;height:18px;color:#04120c;}
+.brand-name{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:17px;letter-spacing:.2px;}
+.brand-sub{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-secondary);letter-spacing:.5px;text-transform:uppercase;}
+.header-actions{display:flex;align-items:center;gap:6px;}
+.icon-btn{
+  width:38px;height:38px;border-radius:12px;
+  display:flex;align-items:center;justify-content:center;
+  color:var(--text-secondary);
+  background:transparent;
+  transition:background .2s,color .2s,transform .15s;
+}
+.icon-btn:hover{background:var(--bg-elevated);color:var(--text-primary);}
+.icon-btn:active{transform:scale(.92);}
+.icon-btn svg{width:19px;height:19px;}
+
+/* ============ QUICK PALETTE ============ */
+.palette{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px;}
+.palette-dot{
+  width:24px;height:24px;border-radius:50%;border:2px solid transparent;
+  transition:transform .15s ease, border-color .2s ease;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);
+}
+.palette-dot:hover{transform:scale(1.15);}
+.palette-dot:active{transform:scale(.95);}
+.palette-dot.active{border-color:var(--text-primary);}
+
+/* ============ MICRO ANIMATIONS ============ */
+@keyframes breathe{
+  0%,100%{box-shadow:0 0 calc(18px * var(--glow-strength)) color-mix(in srgb, var(--glow-color) 55%, transparent);transform:scale(1);}
+  50%{box-shadow:0 0 calc(26px * var(--glow-strength)) color-mix(in srgb, var(--glow-color) 70%, transparent);transform:scale(1.035);}
+}
+.brand-mark{animation:breathe 4.5s ease-in-out infinite;}
+.icon-btn svg{transition:transform .3s ease;}
+.icon-btn:hover svg{transform:rotate(12deg);}
+#settingsBtn:hover svg{transform:rotate(50deg);}
+.send-btn svg{transition:transform .2s ease;}
+.send-btn:hover svg{transform:translateX(1px) translateY(-1px);}
+.preset-card,.lang-item,.google-btn,.logout-chip,.account-guest-btn{transition:transform .15s ease, border-color .2s ease, opacity .2s ease;}
+.preset-card:hover,.lang-item:hover{transform:translateY(-1px);}
+@keyframes fadeSlide{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+.panel-body .section{animation:fadeSlide .4s ease backwards;}
+.panel-body .section:nth-child(1){animation-delay:.02s;}
+.panel-body .section:nth-child(2){animation-delay:.06s;}
+.panel-body .section:nth-child(3){animation-delay:.1s;}
+.panel-body .section:nth-child(4){animation-delay:.14s;}
+.panel-body .section:nth-child(5){animation-delay:.18s;}
+.empty-state h2,.empty-state p{animation:fadeSlide .5s ease backwards;}
+.empty-state p{animation-delay:.08s;}
+
+/* ============ LOGIN SCREEN ============ */
+.login-screen{
+  position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+  padding:24px;background:var(--bg-primary);
+  opacity:1;transition:opacity .35s ease, visibility .35s;
+}
+.login-screen.hidden{opacity:0;visibility:hidden;pointer-events:none;}
+.login-card{
+  width:100%;max-width:360px;display:flex;flex-direction:column;align-items:center;text-align:center;
+  animation:loginRise .5s cubic-bezier(.22,.9,.3,1);
+}
+@keyframes loginRise{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:translateY(0);}}
+.login-mark{width:52px;height:52px;border-radius:15px;margin-bottom:18px;}
+.login-mark svg{width:26px;height:26px;}
+.login-card h1{font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:600;margin-bottom:8px;}
+.login-card p{font-size:13.5px;color:var(--text-secondary);line-height:1.5;margin-bottom:24px;max-width:300px;}
+
+.google-btn{
+  width:100%;display:flex;align-items:center;justify-content:center;gap:10px;
+  padding:12px;border-radius:var(--radius-sm);background:var(--bg-elevated);
+  border:1px solid var(--border-color);font-size:14px;font-weight:500;
+  transition:transform .15s, border-color .2s;
+}
+.google-btn:hover{border-color:color-mix(in srgb, var(--glow-color) 40%, var(--border-color));}
+.google-btn:active{transform:scale(.98);}
+.google-hint{font-size:11.5px;color:var(--text-secondary);margin-top:8px;min-height:1px;line-height:1.4;}
+
+.divider{
+  display:flex;align-items:center;gap:12px;width:100%;margin:20px 0;
+  color:var(--text-secondary);font-size:12px;text-transform:uppercase;letter-spacing:.5px;
+}
+.divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border-color);}
+
+#loginForm{width:100%;display:flex;flex-direction:column;gap:10px;}
+#loginForm input{
+  width:100%;padding:13px 15px;border-radius:var(--radius-sm);
+  background:var(--bg-surface);border:1px solid var(--border-color);
+  color:var(--text-primary);font-size:14.5px;outline:none;
+  transition:border-color .2s,box-shadow .2s;
+}
+#loginForm input::placeholder{color:var(--text-secondary);}
+#loginForm input:focus{
+  border-color:color-mix(in srgb, var(--glow-color) 55%, var(--border-color));
+  box-shadow:0 0 calc(16px * var(--glow-strength)) color-mix(in srgb, var(--glow-color) 22%, transparent);
+}
+.primary-btn{
+  width:100%;padding:13px;border-radius:var(--radius-sm);margin-top:4px;
+  background:linear-gradient(135deg,var(--grad-1),var(--grad-2));color:#04120c;
+  font-size:14.5px;font-weight:600;
+  box-shadow:0 0 calc(18px * var(--glow-strength)) color-mix(in srgb, var(--glow-color) 35%, transparent);
+  transition:transform .15s,opacity .2s;
+}
+.primary-btn:hover{opacity:.94;}
+.primary-btn:active{transform:scale(.98);}
+.form-error{font-size:12px;color:#ff6b6b;margin-top:2px;min-height:1px;}
+
+.guest-btn{margin-top:18px;font-size:13px;color:var(--text-secondary);text-decoration:underline;text-underline-offset:3px;transition:color .2s;}
+.guest-btn:hover{color:var(--text-primary);}
+
+/* ============ ACCOUNT SECTION (in settings) ============ */
+.account-logged{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:12px 14px;background:var(--bg-elevated);border:1px solid var(--border-color);
+  border-radius:var(--radius-sm);
+}
+.account-email{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.account-logged small{display:block;color:var(--text-secondary);font-size:10.5px;font-family:'JetBrains Mono',monospace;margin-bottom:3px;text-transform:uppercase;letter-spacing:.5px;}
+.logout-chip{
+  flex-shrink:0;padding:8px 12px;border-radius:20px;font-size:12px;font-weight:500;
+  background:transparent;border:1px solid var(--border-color);color:var(--text-secondary);
+  transition:border-color .2s,color .2s;
+}
+.logout-chip:hover{border-color:#ff6b6b;color:#ff6b6b;}
+.account-guest-btn{
+  width:100%;padding:12px;border-radius:var(--radius-sm);
+  background:linear-gradient(135deg,var(--grad-1),var(--grad-2));color:#04120c;
+  font-size:13.5px;font-weight:600;
+}
+
+/* ============ MODEL BAR ============ */
+.model-bar{
+  flex-shrink:0;display:flex;align-items:center;justify-content:center;gap:7px;
+  padding:8px 14px;font-family:'JetBrains Mono',monospace;font-size:10.5px;
+  color:var(--text-secondary);letter-spacing:.3px;
+  border-bottom:1px solid var(--border-color);
+  background:color-mix(in srgb, var(--bg-primary) 60%, transparent);
+}
+.model-bar svg{width:12px;height:12px;color:var(--accent);flex-shrink:0;}
+
+/* ============ CHAT AREA ============ */
+main{flex:1;overflow-y:auto;padding:18px 14px 8px;scroll-behavior:smooth;}
+main::-webkit-scrollbar{width:6px;}
+main::-webkit-scrollbar-thumb{background:var(--border-color);border-radius:10px;}
+
+.empty-state{
+  height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:30px;gap:14px;color:var(--text-secondary);
+}
+.empty-orb{
+  width:64px;height:64px;border-radius:50%;
+  background:conic-gradient(from 180deg,var(--grad-1),var(--grad-2),var(--grad-1));
+  box-shadow:0 0 calc(40px * var(--glow-strength)) color-mix(in srgb, var(--glow-color) 55%, transparent);
+  animation:spin 8s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg);}}
+.empty-state h2{font-family:'Space Grotesk',sans-serif;color:var(--text-primary);font-size:19px;font-weight:600;}
+.empty-state p{font-size:13.5px;max-width:280px;line-height:1.5;}
+
+.msg-row{display:flex;margin-bottom:14px;animation:rise .35s ease;}
+@keyframes rise{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+.msg-row.user{justify-content:flex-end;}
+.bubble{
+  max-width:80%;padding:12px 15px;border-radius:var(--radius-md);
+  font-size:14.5px;line-height:1.55;white-space:pre-wrap;word-wrap:break-word;
+  border:1px solid var(--border-color);
+}
+.msg-row.user .bubble{
+  background:var(--bubble-user);
+  border-color:color-mix(in srgb, var(--glow-color) calc(30% * var(--glow-strength)), var(--border-color));
+  box-shadow:0 0 calc(16px * var(--glow-strength)) color-mix(in srgb, var(--glow-color) 18%, transparent);
+  border-bottom-right-radius:6px;
+}
+.msg-row.ai .bubble{
+  background:var(--bubble-ai);
+  border-bottom-left-radius:6px;
+}
+.msg-meta{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-secondary);margin-top:5px;padding:0 4px;}
+
+.typing-row{display:flex;margin-bottom:14px;}
+.typing-bubble{
+  background:var(--bubble-ai);border:1px solid var(--border-color);
+  border-radius:var(--radius-md);border-bottom-left-radius:6px;
+  padding:14px 16px;display:flex;gap:5px;align-items:center;
+}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:bounce 1.2s infinite ease-in-out;}
+.dot:nth-child(2){animation-delay:.15s;}
+.dot:nth-child(3){animation-delay:.3s;}
+@keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.5;}30%{transform:translateY(-5px);opacity:1;}}
+
+/* ============ INPUT BAR ============ */
+.input-bar{
+  flex-shrink:0;padding:10px 14px;
+  padding-bottom:max(12px,env(safe-area-inset-bottom));
+  border-top:1px solid var(--border-color);
+  background:color-mix(in srgb, var(--bg-primary) 80%, transparent);
+  backdrop-filter:blur(14px);
+}
+.input-wrap{
+  display:flex;align-items:flex-end;gap:8px;
+  background:var(--bg-surface);border:1px solid var(--border-color);
+  border-radius:var(--radius-lg);padding:6px 6px 6px 16px;
+  transition:border-color .2s, box-shadow .2s;
+}
+.input-wrap:focus-within{
+  border-color:color-mix(in srgb, var(--glow-color) 55%, var(--border-color));
+  box-shadow:0 0 calc(20px * var(--glow-strength)) color-mix(in srgb, var(--glow-color) 25%, transparent);
+}
+#composer{
+  flex:1;resize:none;background:transparent;border:none;outline:none;
+  color:var(--text-primary);font-size:15px;line-height:1.4;
+  max-height:120px;padding:9px 0;
+}
+#composer::placeholder{color:var(--text-secondary);}
+.send-btn{
+  width:38px;height:38px;border-radius:50%;flex-shrink:0;
+  background:linear-gradient(135deg,var(--grad-1),var(--grad-2));
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 calc(16px * var(--glow-strength)) color-mix(in srgb, var(--glow-color) 45%, transparent);
+  transition:transform .15s,opacity .2s;
+}
+.send-btn:active{transform:scale(.9);}
+.send-btn:disabled{opacity:.35;pointer-events:none;}
+.send-btn svg{width:16px;height:16px;color:#04120c;margin-left:1px;}
+
+/* ============ SETTINGS PANEL ============ */
+.overlay{
+  position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.5);
+  opacity:0;pointer-events:none;transition:opacity .3s ease;
+  backdrop-filter:blur(2px);
+}
+.overlay.open{opacity:1;pointer-events:auto;}
+.panel{
+  position:fixed;z-index:21;background:var(--bg-surface);
+  border-left:1px solid var(--border-color);
+  display:flex;flex-direction:column;
+  transition:transform .35s cubic-bezier(.22,.9,.3,1);
+  bottom:0;left:0;right:0;
+  border-radius:20px 20px 0 0;
+  max-height:88dvh;
+  transform:translateY(100%);
+}
+.panel.open{transform:translateY(0);}
+.panel-handle{width:36px;height:4px;background:var(--border-color);border-radius:10px;margin:10px auto 2px;flex-shrink:0;}
+.panel-head{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 18px 10px;flex-shrink:0;
+}
+.panel-head h3{font-family:'Space Grotesk',sans-serif;font-size:17px;font-weight:600;}
+.panel-body{overflow-y:auto;padding:6px 18px 26px;}
+.panel-body::-webkit-scrollbar{width:5px;}
+.panel-body::-webkit-scrollbar-thumb{background:var(--border-color);border-radius:10px;}
+
+.section{margin-bottom:22px;}
+.section-label{
+  font-family:'JetBrains Mono',monospace;font-size:11px;text-transform:uppercase;
+  letter-spacing:1px;color:var(--text-secondary);margin-bottom:10px;display:block;
+}
+
+.row-toggle{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:12px 14px;background:var(--bg-elevated);border:1px solid var(--border-color);
+  border-radius:var(--radius-sm);margin-bottom:8px;
+}
+.row-toggle span{font-size:14px;font-weight:500;}
+.switch{width:44px;height:26px;border-radius:20px;background:var(--border-color);position:relative;transition:background .25s;flex-shrink:0;}
+.switch::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .25s;box-shadow:0 1px 3px rgba(0,0,0,.3);}
+.switch.on{background:linear-gradient(135deg,var(--grad-1),var(--grad-2));}
+.switch.on::after{transform:translateX(18px);}
+
+.seg{display:flex;background:var(--bg-elevated);border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:3px;gap:3px;}
+.seg button{flex:1;padding:9px 6px;border-radius:8px;font-size:13px;font-weight:500;color:var(--text-secondary);transition:all .2s;}
+.seg button.active{background:linear-gradient(135deg,var(--grad-1),var(--grad-2));color:#04120c;font-weight:600;}
+
+.color-row{display:flex;align-items:center;gap:10px;margin-top:8px;}
+.color-row label{font-size:13px;color:var(--text-secondary);flex:1;}
+.swatch-input{
+  -webkit-appearance:none;appearance:none;width:34px;height:34px;border-radius:10px;
+  border:1px solid var(--border-color);background:none;cursor:pointer;padding:0;overflow:hidden;flex-shrink:0;
+}
+.swatch-input::-webkit-color-swatch-wrapper{padding:0;}
+.swatch-input::-webkit-color-swatch{border:none;border-radius:9px;}
+
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.preset-card{
+  border-radius:var(--radius-sm);padding:12px;border:1.5px solid var(--border-color);
+  background:var(--bg-elevated);text-align:left;transition:border-color .2s,transform .15s;position:relative;overflow:hidden;
+}
+.preset-card:active{transform:scale(.97);}
+.preset-card.active{border-color:var(--accent);}
+.preset-swatch{width:100%;height:26px;border-radius:7px;margin-bottom:8px;}
+.preset-card .name{font-size:13px;font-weight:600;}
+
+.lang-list{display:flex;flex-direction:column;gap:6px;}
+.lang-item{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:11px 14px;background:var(--bg-elevated);border:1.5px solid var(--border-color);
+  border-radius:var(--radius-sm);font-size:14px;font-weight:500;transition:border-color .2s;
+}
+.lang-item.active{border-color:var(--accent);}
+.check{width:16px;height:16px;color:var(--accent);opacity:0;transition:opacity .2s;}
+.lang-item.active .check{opacity:1;}
+
+.danger-btn{
+  width:100%;padding:12px;border-radius:var(--radius-sm);margin-top:4px;
+  background:var(--bg-elevated);border:1px solid var(--border-color);
+  color:#ff6b6b;font-size:13.5px;font-weight:500;
+}
+
+/* Desktop */
+@media(min-width:860px){
+  header{padding:16px 26px;}
+  main{padding:24px 40px 10px;}
+  .input-bar{padding:14px 40px 22px;}
+  .overlay{background:rgba(0,0,0,.35);}
+  .panel{
+    top:0;bottom:0;left:auto;right:0;width:380px;max-height:none;
+    border-radius:0;transform:translateX(100%);
+    box-shadow:-10px 0 40px rgba(0,0,0,.25);
+  }
+  .panel.open{transform:translateX(0);}
+  .panel-handle{display:none;}
+  .panel-head{padding:20px 22px 8px;}
+  .panel-body{padding:6px 22px 30px;}
+}
+</style>
+</head>
+<body class="">
+
+<div class="app-bg" id="appBg"></div>
+
+<div class="login-screen" id="loginScreen">
+  <div class="login-card">
+    <div class="brand-mark login-mark">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="currentColor"/></svg>
+    </div>
+    <h1 id="t-loginTitle">С возвращением</h1>
+    <p id="t-loginSub">Войдите, чтобы ваши чаты сохранялись и были доступны с любого устройства</p>
+
+    <button class="google-btn" id="googleBtn" type="button">
+      <svg viewBox="0 0 48 48" width="18" height="18"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.5 29.3 35.5 24 35.5c-6.9 0-12.5-5.6-12.5-12.5S17.1 10.5 24 10.5c3.2 0 6.1 1.2 8.3 3.2l5.7-5.7C34.6 4.8 29.6 3 24 3 12.4 3 3 12.4 3 24s9.4 21 21 21 21-9.4 21-21c0-1.2-.1-2.4-.3-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 15.9 18.9 13 24 13c3.2 0 6.1 1.2 8.3 3.2l5.7-5.7C34.6 6.8 29.6 5 24 5c-7.9 0-14.7 4.5-18 11.1z"/><path fill="#4CAF50" d="M24 45c5.5 0 10.4-1.8 14.2-4.9l-6.5-5.4C29.6 36.3 26.9 37 24 37c-5.3 0-9.7-3.3-11.3-7.9l-6.6 5.1C9.3 40.4 16.1 45 24 45z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-1.1 3.1-3.6 5.6-6.6 6.9l6.5 5.4C39.5 37.7 43 31.3 43 24c0-1.2-.1-2.4-.3-3.5z"/></svg>
+      <span id="t-googleBtn">Продолжить с Google</span>
+    </button>
+    <div class="google-hint" id="googleHint"></div>
+
+    <div class="divider"><span id="t-orDivider">или</span></div>
+
+    <form id="loginForm" autocomplete="on">
+      <input type="email" id="emailInput" name="email" autocomplete="email" placeholder="Почта" required>
+      <input type="password" id="passInput" name="password" autocomplete="current-password" placeholder="Пароль" required>
+      <button type="submit" class="primary-btn" id="continueBtn">Войти / Создать аккаунт</button>
+    </form>
+
+    <button class="guest-btn" id="guestBtn">Продолжить как гость</button>
+  </div>
+</div>
+
+<div class="shell">
+  <header>
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="currentColor"/></svg>
+      </div>
+      <div>
+        <div class="brand-name" id="t-appTitle">Dune</div>
+        <div class="brand-sub" id="t-appSub">AI ASSISTANT</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="newChatBtn" title="New chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button class="icon-btn" id="settingsBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="model-bar" id="modelBar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+    <span id="t-modelInfo">Модель: Gemini 3.5 Flash</span>
+  </div>
+
+  <main id="chatMain">
+    <div class="empty-state" id="emptyState">
+      <div class="empty-orb"></div>
+      <h2 id="t-emptyTitle">Ask Dune</h2>
+      <p id="t-emptyText">Чем могу помочь?</p>
+    </div>
+  </main>
+
+  <div class="input-bar">
+    <div class="input-wrap">
+      <textarea id="composer" rows="1" placeholder="..."></textarea>
+      <button class="send-btn" id="sendBtn">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M3 11L21 3L13 21L11 13L3 11Z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay"></div>
+<div class="panel" id="panel">
+  <div class="panel-handle"></div>
+  <div class="panel-head">
+    <h3 id="t-settingsTitle">Настройки</h3>
+    <button class="icon-btn" id="closePanelBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="panel-body">
+
+    <div class="section">
+      <span class="section-label" id="t-themeLabel">Тема</span>
+      <div class="seg">
+        <button data-mode="dark" id="segDark">🌙 <span id="t-dark">Тёмная</span></button>
+        <button data-mode="light" id="segLight">☀️ <span id="t-light">Светлая</span></button>
+      </div>
+    </div>
+
+    <div class="section">
+      <span class="section-label" id="t-presetsLabel">Пресеты оформления</span>
+      <div class="presets" id="presetGrid"></div>
+    </div>
+
+    <div class="section">
+      <div class="row-toggle">
+        <span id="t-glowLabel">Свечение рамок</span>
+        <div class="switch" id="glowSwitch"></div>
+      </div>
+      <div class="color-row">
+        <label id="t-glowColorLabel">Цвет свечения</label>
+        <input type="color" class="swatch-input" id="glowColorInput" value="#00ffa2">
+      </div>
+      <div class="palette" id="paletteGlow"></div>
+    </div>
+
+    <div class="section">
+      <div class="row-toggle">
+        <span id="t-gradientLabel">Фоновый градиент</span>
+        <div class="switch" id="gradSwitch"></div>
+      </div>
+      <div class="color-row">
+        <label id="t-gradColor1Label">Цвет 1</label>
+        <input type="color" class="swatch-input" id="gradColor1Input" value="#00ffa2">
+      </div>
+      <div class="palette" id="paletteGrad1"></div>
+      <div class="color-row">
+        <label id="t-gradColor2Label">Цвет 2</label>
+        <input type="color" class="swatch-input" id="gradColor2Input" value="#0091ff">
+      </div>
+      <div class="palette" id="paletteGrad2"></div>
+    </div>
+
+    <div class="section">
+      <span class="section-label" id="t-langLabel">Язык интерфейса</span>
+      <div class="lang-list" id="langList"></div>
+    </div>
+
+    <div class="section" id="accountSection">
+      <span class="section-label" id="t-accountLabel">Аккаунт</span>
+      <div id="accountBox"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============ I18N ============ */
+const I18N = {
+  ru:{appSub:"AI-АССИСТЕНТ",modelInfo:"Модель: Gemini 3.5 Flash",emptyTitle:"Ask Dune",emptyText:"Чем могу помочь?",
+      settingsTitle:"Настройки",themeLabel:"Тема",dark:"Тёмная",light:"Светлая",
+      presetsLabel:"Пресеты оформления",glowLabel:"Свечение рамок",glowColorLabel:"Цвет свечения",
+      gradientLabel:"Фоновый градиент",gradColor1Label:"Цвет 1",gradColor2Label:"Цвет 2",
+      langLabel:"Язык интерфейса",
+      placeholder:"Напишите сообщение…",
+      presetViolet:"Фиолетовая",presetNeon:"Неоновая",presetPastel:"Пастельная",presetCyber:"Кибер",presetWarm:"Тёплая",
+      accountLabel:"Аккаунт",loggedInAs:"Вы вошли как",logout:"Выйти",loginPrompt:"Войдите, чтобы сохранять историю чатов на любом устройстве",
+      loginBtn:"Войти в аккаунт",emailPh:"Почта",passPh:"Пароль",continueBtn:"Войти / Создать аккаунт",orDivider:"или",
+      googleBtn:"Продолжить с Google",guestBtn:"Продолжить как гость",loginTitle:"С возвращением",
+      loginSub:"Войдите, чтобы ваши чаты сохранялись и были доступны с любого устройства",
+      googleNotConfigured:"Вход через Google ещё не настроен — добавьте свой Client ID в код сайта.",
+      fillFields:"Введите почту и пароль",wrongPass:"Неверный пароль для этой почты"},
+  uk:{appSub:"AI-АСИСТЕНТ",modelInfo:"Модель: Gemini 3.5 Flash",emptyTitle:"Ask Dune",emptyText:"Чим можу допомогти?",
+      settingsTitle:"Налаштування",themeLabel:"Тема",dark:"Темна",light:"Світла",
+      presetsLabel:"Пресети оформлення",glowLabel:"Світіння рамок",glowColorLabel:"Колір світіння",
+      gradientLabel:"Фоновий градієнт",gradColor1Label:"Колір 1",gradColor2Label:"Колір 2",
+      langLabel:"Мова інтерфейсу",
+      placeholder:"Напишіть повідомлення…",
+      presetViolet:"Фіолетова",presetNeon:"Неонова",presetPastel:"Пастельна",presetCyber:"Кібер",presetWarm:"Тепла",
+      accountLabel:"Обліковий запис",loggedInAs:"Ви увійшли як",logout:"Вийти",loginPrompt:"Увійдіть, щоб зберігати історію чатів на будь-якому пристрої",
+      loginBtn:"Увійти в акаунт",emailPh:"Пошта",passPh:"Пароль",continueBtn:"Увійти / Створити акаунт",orDivider:"або",
+      googleBtn:"Продовжити з Google",guestBtn:"Продовжити як гість",loginTitle:"З поверненням",
+      loginSub:"Увійдіть, щоб ваші чати зберігались і були доступні з будь-якого пристрою",
+      googleNotConfigured:"Вхід через Google ще не налаштовано — додайте свій Client ID у код сайту.",
+      fillFields:"Введіть пошту і пароль",wrongPass:"Невірний пароль для цієї пошти"},
+  en:{appSub:"AI ASSISTANT",modelInfo:"Model: Gemini 3.5 Flash",emptyTitle:"Ask Dune",emptyText:"How can I help?",
+      settingsTitle:"Settings",themeLabel:"Theme",dark:"Dark",light:"Light",
+      presetsLabel:"Style presets",glowLabel:"Border glow",glowColorLabel:"Glow color",
+      gradientLabel:"Background gradient",gradColor1Label:"Color 1",gradColor2Label:"Color 2",
+      langLabel:"Interface language",
+      placeholder:"Type a message…",
+      presetViolet:"Violet",presetNeon:"Neon",presetPastel:"Pastel",presetCyber:"Cyber",presetWarm:"Warm",
+      accountLabel:"Account",loggedInAs:"Signed in as",logout:"Log out",loginPrompt:"Sign in to keep your chat history on any device",
+      loginBtn:"Sign in",emailPh:"Email",passPh:"Password",continueBtn:"Sign in / Create account",orDivider:"or",
+      googleBtn:"Continue with Google",guestBtn:"Continue as guest",loginTitle:"Welcome back",
+      loginSub:"Sign in so your chats are saved and available on any device",
+      googleNotConfigured:"Google sign-in isn't configured yet — add your Client ID in the site's code.",
+      fillFields:"Enter your email and password",wrongPass:"Wrong password for this email"}
+};
+const LANG_NAMES = {ru:"Русский",uk:"Українська",en:"English"};
+
+/* ============ PRESETS ============ */
+const PRESETS = {
+  violet:{key:"violet",label:"presetViolet",mode:"dark",glow:"#a855f7",grad1:"#a855f7",grad2:"#6366f1"},
+  neon:{key:"neon",label:"presetNeon",mode:"dark",glow:"#ff2fd0",grad1:"#ff2fd0",grad2:"#00f0ff"},
+  pastel:{key:"pastel",label:"presetPastel",mode:"light",glow:"#b892e8",grad1:"#ffc2e2",grad2:"#c3b2f7"},
+  cyber:{key:"cyber",label:"presetCyber",mode:"dark",glow:"#00ffa2",grad1:"#00ffa2",grad2:"#0091ff"},
+  warm:{key:"warm",label:"presetWarm",mode:"dark",glow:"#ff9d42",grad1:"#ff9d42",grad2:"#ff4d6d"}
+};
+
+/* ============ COLOR PALETTE ============ */
+const PALETTE = ["#a855f7","#6366f1","#00ffa2","#00c2ff","#0091ff","#7a5cff","#c04dff","#ff2fd0","#ff4d6d","#ff9d42","#ffd23f","#ffffff"];
+
+/* ============ GOOGLE SIGN-IN CONFIG ============ */
+// To enable real "Continue with Google": create an OAuth Client ID at
+// https://console.cloud.google.com/apis/credentials (type: Web application),
+// add your hosting domain under "Authorized JavaScript origins", then paste the
+// Client ID below. Without this, the button explains it isn't configured yet.
+const GOOGLE_CLIENT_ID = "";
+
+/* ============ STATE ============ */
+let state = {
+  lang:"ru",
+  mode:"dark",
+  preset:"violet",
+  glowOn:true,
+  gradOn:true,
+  glowColor:"#a855f7",
+  grad1:"#a855f7",
+  grad2:"#6366f1",
+};
+let messages = []; // {role, content, time}
+let sending = false;
+let currentUser = null; // email string, or null = guest
+
+const $ = id => document.getElementById(id);
+
+/* ============ AUTH HELPERS ============ */
+async function sha256Hex(text){
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+function normEmail(e){ return e.trim().toLowerCase(); }
+
+async function accountApi(payload){
+  const res = await fetch("/.netlify/functions/account", {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if(!res.ok) throw new Error(data && data.error ? data.error : "account request failed");
+  return data;
+}
+
+/* ============ STORAGE ============ */
+// Settings and guest chat history live in this browser only (localStorage).
+// Logged-in accounts sync across devices through the account.js server function.
+async function loadAll(){
+  try{
+    const s = localStorage.getItem("dune-settings");
+    if(s) Object.assign(state, JSON.parse(s));
+  }catch(e){}
+  try{
+    const sess = localStorage.getItem("dune-session");
+    if(sess){
+      const parsed = JSON.parse(sess);
+      if(parsed && parsed.email) currentUser = parsed.email;
+    }
+  }catch(e){}
+  await loadMessages();
+}
+async function saveSettings(){
+  try{ localStorage.setItem("dune-settings", JSON.stringify(state)); }catch(e){}
+}
+async function loadMessages(){
+  messages = [];
+  try{
+    if(currentUser){
+      const data = await accountApi({action:"getMessages", email: currentUser});
+      messages = data.messages || [];
+    }else{
+      const m = localStorage.getItem("dune-messages-guest");
+      if(m) messages = JSON.parse(m);
+    }
+  }catch(e){ messages = []; }
+}
+async function saveMessages(){
+  try{
+    if(currentUser){
+      await accountApi({action:"saveMessages", email: currentUser, messages});
+    }else{
+      localStorage.setItem("dune-messages-guest", JSON.stringify(messages));
+    }
+  }catch(e){}
+}
+function saveSession(){
+  try{
+    if(currentUser) localStorage.setItem("dune-session", JSON.stringify({email:currentUser}));
+    else localStorage.removeItem("dune-session");
+  }catch(e){}
+}
+
+/* ============ THEME APPLY ============ */
+function applyTheme(){
+  document.body.className = state.mode === "light" ? "light" : "";
+  if(!state.glowOn) document.body.classList.add("no-glow");
+  const root = document.documentElement.style;
+  root.setProperty("--glow-color", state.glowColor);
+  root.setProperty("--grad-1", state.grad1);
+  root.setProperty("--grad-2", state.grad2);
+  root.setProperty("--accent", state.glowColor);
+  $("appBg").classList.toggle("on", state.gradOn);
+
+  $("segDark").classList.toggle("active", state.mode==="dark");
+  $("segLight").classList.toggle("active", state.mode==="light");
+  $("glowSwitch").classList.toggle("on", state.glowOn);
+  $("gradSwitch").classList.toggle("on", state.gradOn);
+  $("glowColorInput").value = state.glowColor;
+  $("gradColor1Input").value = state.grad1;
+  $("gradColor2Input").value = state.grad2;
+
+  document.querySelectorAll(".preset-card").forEach(c=>{
+    c.classList.toggle("active", c.dataset.key === state.preset);
+  });
+
+  syncPaletteActive("paletteGlow", state.glowColor);
+  syncPaletteActive("paletteGrad1", state.grad1);
+  syncPaletteActive("paletteGrad2", state.grad2);
+}
+
+function syncPaletteActive(containerId, color){
+  const el = $(containerId);
+  if(!el) return;
+  el.querySelectorAll(".palette-dot").forEach(d=>{
+    d.classList.toggle("active", d.dataset.color.toLowerCase() === (color||"").toLowerCase());
+  });
+}
+function renderPalette(containerId, onPick){
+  const el = $(containerId);
+  if(!el) return;
+  el.innerHTML = "";
+  PALETTE.forEach(color=>{
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "palette-dot";
+    dot.dataset.color = color;
+    dot.style.background = color;
+    dot.addEventListener("click", ()=>onPick(color));
+    el.appendChild(dot);
+  });
+}
+function renderPalettes(){
+  renderPalette("paletteGlow", c=>{ state.glowColor=c; state.preset="custom"; applyTheme(); saveSettings(); });
+  renderPalette("paletteGrad1", c=>{ state.grad1=c; state.preset="custom"; applyTheme(); saveSettings(); });
+  renderPalette("paletteGrad2", c=>{ state.grad2=c; state.preset="custom"; applyTheme(); saveSettings(); });
+}
+
+function applyLang(){
+  const d = I18N[state.lang];
+  document.documentElement.lang = state.lang;
+  Object.keys(d).forEach(k=>{
+    const el = $("t-"+k);
+    if(el) el.textContent = d[k];
+  });
+  $("composer").placeholder = d.placeholder;
+  document.querySelectorAll(".lang-item").forEach(el=>{
+    el.classList.toggle("active", el.dataset.code === state.lang);
+  });
+  renderPresets();
+  if($("accountBox")) renderAccountBox();
+}
+
+/* ============ RENDER: PRESETS & LANG LIST ============ */
+function renderPresets(){
+  const grid = $("presetGrid");
+  grid.innerHTML = "";
+  Object.values(PRESETS).forEach(p=>{
+    const card = document.createElement("button");
+    card.className = "preset-card" + (state.preset===p.key ? " active":"");
+    card.dataset.key = p.key;
+    card.innerHTML = `<div class="preset-swatch" style="background:linear-gradient(90deg,${p.grad1},${p.grad2})"></div><div class="name">${I18N[state.lang][p.label]}</div>`;
+    card.addEventListener("click", ()=>{
+      state.preset = p.key; state.mode = p.mode; state.glowColor = p.glow;
+      state.grad1 = p.grad1; state.grad2 = p.grad2;
+      applyTheme(); saveSettings();
+    });
+    grid.appendChild(card);
+  });
+}
+function renderLangList(){
+  const list = $("langList");
+  list.innerHTML = "";
+  Object.keys(LANG_NAMES).forEach(code=>{
+    const item = document.createElement("button");
+    item.className = "lang-item" + (state.lang===code ? " active":"");
+    item.dataset.code = code;
+    item.innerHTML = `<span>${LANG_NAMES[code]}</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>`;
+    item.addEventListener("click", ()=>{
+      state.lang = code; applyLang(); saveSettings();
+    });
+    list.appendChild(item);
+  });
+}
+
+/* ============ CHAT RENDER ============ */
+function fmtTime(ts){
+  const d = new Date(ts);
+  return d.getHours().toString().padStart(2,"0")+":"+d.getMinutes().toString().padStart(2,"0");
+}
+function renderChat(){
+  const main = $("chatMain");
+  if(messages.length===0){
+    main.innerHTML = "";
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.id = "emptyState";
+    empty.innerHTML = `<div class="empty-orb"></div><h2 id="t-emptyTitle"></h2><p id="t-emptyText"></p>`;
+    main.appendChild(empty);
+    applyLang();
+    return;
+  }
+  main.innerHTML = "";
+  messages.forEach(m=>{
+    const row = document.createElement("div");
+    row.className = "msg-row " + (m.role==="user" ? "user":"ai");
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = m.content;
+    row.appendChild(bubble);
+    main.appendChild(row);
+  });
+  main.scrollTop = main.scrollHeight;
+}
+function showTyping(){
+  const main = $("chatMain");
+  const row = document.createElement("div");
+  row.className = "typing-row";
+  row.id = "typingRow";
+  row.innerHTML = `<div class="typing-bubble"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>`;
+  main.appendChild(row);
+  main.scrollTop = main.scrollHeight;
+}
+function hideTyping(){
+  const t = $("typingRow");
+  if(t) t.remove();
+}
+
+/* ============ API CALL ============ */
+async function callAI(userText){
+  const history = messages.map(m => ({role: m.role === "ai" ? "assistant" : "user", content: m.content}));
+  const systemPrompt = "You are a helpful, friendly AI assistant embedded in a chat app called Dune. " +
+    "CRITICAL RULE: Always detect the language the user is currently writing in and reply in that exact same language, " +
+    "no matter what language was used earlier in the conversation or what the app's interface language is set to. " +
+    "Keep replies natural, clear, and conversational.";
+
+  const response = await fetch("/.netlify/functions/chat", {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({
+      system: systemPrompt,
+      messages: [...history, {role:"user", content:userText}]
+    })
+  });
+  const data = await response.json();
+  if(data && data.error) throw new Error(data.error);
+  if(data && data.content && data.content.length){
+    const textBlocks = data.content.filter(b=>b.type==="text").map(b=>b.text);
+    if(textBlocks.length) return textBlocks.join("\n\n");
+  }
+  throw new Error("empty response");
+}
+
+async function sendMessage(){
+  const composer = $("composer");
+  const text = composer.value.trim();
+  if(!text || sending) return;
+  sending = true;
+  $("sendBtn").disabled = true;
+
+  messages.push({role:"user", content:text, time:Date.now()});
+  composer.value = "";
+  composer.style.height = "auto";
+  renderChat();
+  saveMessages();
+  showTyping();
+
+  try{
+    const reply = await callAI(text);
+    hideTyping();
+    messages.push({role:"ai", content:reply, time:Date.now()});
+    renderChat();
+    saveMessages();
+  }catch(e){
+    hideTyping();
+    const fallback = {
+      ru:"Не получилось получить ответ. Проверьте соединение и попробуйте ещё раз.",
+      uk:"Не вдалося отримати відповідь. Перевірте з'єднання і спробуйте ще раз.",
+      en:"Couldn't get a response. Check your connection and try again."
+    }[state.lang];
+    messages.push({role:"ai", content: fallback + "\n\n[debug] " + (e && e.message ? e.message : e), time:Date.now()});
+    renderChat();
+    saveMessages();
+  }finally{
+    sending = false;
+    $("sendBtn").disabled = false;
+  }
+}
+
+/* ============ PANEL ============ */
+function openPanel(){
+  $("overlay").classList.add("open");
+  $("panel").classList.add("open");
+}
+function closePanel(){
+  $("overlay").classList.remove("open");
+  $("panel").classList.remove("open");
+}
+
+/* ============ WIRE UP ============ */
+function wireEvents(){
+  $("settingsBtn").addEventListener("click", openPanel);
+  $("closePanelBtn").addEventListener("click", closePanel);
+  $("overlay").addEventListener("click", closePanel);
+
+  $("segDark").addEventListener("click", ()=>{state.mode="dark"; applyTheme(); saveSettings();});
+  $("segLight").addEventListener("click", ()=>{state.mode="light"; applyTheme(); saveSettings();});
+
+  $("glowSwitch").addEventListener("click", ()=>{state.glowOn=!state.glowOn; applyTheme(); saveSettings();});
+  $("gradSwitch").addEventListener("click", ()=>{state.gradOn=!state.gradOn; applyTheme(); saveSettings();});
+
+  $("glowColorInput").addEventListener("input", e=>{state.glowColor=e.target.value; state.preset="custom"; applyTheme();});
+  $("glowColorInput").addEventListener("change", saveSettings);
+  $("gradColor1Input").addEventListener("input", e=>{state.grad1=e.target.value; state.preset="custom"; applyTheme();});
+  $("gradColor1Input").addEventListener("change", saveSettings);
+  $("gradColor2Input").addEventListener("input", e=>{state.grad2=e.target.value; state.preset="custom"; applyTheme();});
+  $("gradColor2Input").addEventListener("change", saveSettings);
+
+  $("newChatBtn").addEventListener("click", ()=>{
+    messages = [];
+    renderChat();
+    saveMessages();
+  });
+
+  const composer = $("composer");
+  composer.addEventListener("input", ()=>{
+    composer.style.height = "auto";
+    composer.style.height = Math.min(composer.scrollHeight, 120) + "px";
+  });
+  composer.addEventListener("keydown", e=>{
+    if(e.key === "Enter" && !e.shiftKey){
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+  $("sendBtn").addEventListener("click", sendMessage);
+
+  /* ---- Auth: email/password form ---- */
+  $("loginForm").addEventListener("submit", async e=>{
+    e.preventDefault();
+    const emailEl = $("emailInput"), passEl = $("passInput");
+    const email = normEmail(emailEl.value), pass = passEl.value;
+    const errBox = ensureFormError();
+    errBox.textContent = "";
+    if(!email || !pass){ errBox.textContent = I18N[state.lang].fillFields; return; }
+
+    const submitBtn = $("continueBtn");
+    submitBtn.disabled = true;
+    try{
+      const passwordHash = await sha256Hex(pass);
+      const data = await accountApi({action:"auth", email, passwordHash});
+      currentUser = email;
+      messages = data.messages || [];
+      saveSession();
+      hideLoginScreen();
+      renderChat();
+      renderAccountBox();
+    }catch(err){
+      errBox.textContent = (err && err.message === "wrong_password") ? I18N[state.lang].wrongPass : String(err.message || err);
+    }finally{
+      submitBtn.disabled = false;
+    }
+  });
+
+  /* ---- Auth: guest ---- */
+  $("guestBtn").addEventListener("click", async ()=>{
+    currentUser = null;
+    await saveSession();
+    await loadMessages();
+    hideLoginScreen();
+    renderChat();
+    renderAccountBox();
+  });
+
+  /* ---- Auth: Google ---- */
+  $("googleBtn").addEventListener("click", ()=>{
+    if(GOOGLE_CLIENT_ID && window.google && google.accounts && google.accounts.id){
+      google.accounts.id.prompt();
+    }else{
+      $("googleHint").textContent = I18N[state.lang].googleNotConfigured;
+    }
+  });
+}
+
+function ensureFormError(){
+  let el = document.querySelector("#loginForm .form-error");
+  if(!el){
+    el = document.createElement("div");
+    el.className = "form-error";
+    $("loginForm").appendChild(el);
+  }
+  return el;
+}
+
+async function handleGoogleCredential(response){
+  try{
+    const payload = JSON.parse(atob(response.credential.split(".")[1]));
+    if(payload && payload.email){
+      currentUser = normEmail(payload.email);
+      await saveSession();
+      await loadMessages();
+      hideLoginScreen();
+      renderChat();
+      renderAccountBox();
+    }
+  }catch(e){}
+}
+function initGoogleSignIn(){
+  if(!GOOGLE_CLIENT_ID || !window.google || !google.accounts || !google.accounts.id) return;
+  google.accounts.id.initialize({client_id: GOOGLE_CLIENT_ID, callback: handleGoogleCredential});
+}
+
+/* ---- Login screen show/hide ---- */
+function showLoginScreen(){ $("loginScreen").classList.remove("hidden"); }
+function hideLoginScreen(){ $("loginScreen").classList.add("hidden"); }
+
+/* ---- Account box inside settings panel ---- */
+function renderAccountBox(){
+  const box = $("accountBox");
+  const d = I18N[state.lang];
+  if(currentUser){
+    box.innerHTML = `<div class="account-logged">
+        <div><small>${d.loggedInAs}</small><div class="account-email">${currentUser}</div></div>
+        <button class="logout-chip" id="logoutBtn">${d.logout}</button>
+      </div>`;
+    $("logoutBtn").addEventListener("click", async ()=>{
+      currentUser = null;
+      await saveSession();
+      showLoginScreen();
+    });
+  }else{
+    box.innerHTML = `<button class="account-guest-btn" id="loginFromSettings">${d.loginBtn}</button>`;
+    $("loginFromSettings").addEventListener("click", ()=>{
+      closePanel();
+      showLoginScreen();
+    });
+  }
+}
+
+/* ============ INIT ============ */
+async function init(){
+  await loadAll();
+  renderLangList();
+  renderPalettes();
+  applyLang();
+  applyTheme();
+  renderChat();
+  renderAccountBox();
+  wireEvents();
+  if(currentUser) hideLoginScreen(); else showLoginScreen();
+  if(GOOGLE_CLIENT_ID){
+    const s = document.createElement("script");
+    s.src = "https://accounts.google.com/gsi/client";
+    s.async = true;
+    s.onload = initGoogleSignIn;
+    document.head.appendChild(s);
+  }
+}
+init();
+
+})();
+</script>
+</body>
+</html>
